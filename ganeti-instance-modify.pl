@@ -82,3 +82,6 @@ if ( comment_line '/etc/resolv.conf' => '^nameserver 10.20.0.200' ) {
 #append_to '/etc/sysctl.conf' => 'net.ipv6.conf.all.disable_ipv6 = 1';
 
 # TODO: add gw to autorized_keys
+
+append_to '/etc/sudoers' => 'dpavlin ALL=(ALL) NOPASSWD: ALL';
+
