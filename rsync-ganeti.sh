@@ -49,9 +49,10 @@ test -d /zamd/log/rsync/$instance || mkdir -p /zamd/log/rsync/$instance
 			$rsync_from /zamd/$cluster/$instance/$disk/ 2>&1
 		then
 			zfs snap zamd/$cluster/$instance/$disk@$today
+			[ $backup_tries -gt 1 ] && echo "$cluster $instance $disk (FIXED on try $backup_tries)" >> /dev/shm/backup.errors
 			backup_ok=1
 		else
-			echo $cluster $instance $disk >> /dev/shm/backup.errors
+			echo "$cluster $instance $disk (try $backup_tries failed)" >> /dev/shm/backup.errors
 			if grep 'Permission denied' /zamd/log/rsync/$instance/$today ; then
 				grep rsync: /zamd/log/rsync/$instance/$today | grep 'Permission denied' | sed -e 's/^.*open "//' -e 's/".*$//' | tee /dev/shm/fix-permissions.$instance.files | xargs rm -v
 			fi
