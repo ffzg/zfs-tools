@@ -12,7 +12,13 @@ my @i = glob "/zamd/ganeti/*-instances/$instance*";
 
 my $instance_file = $i[0];
 
-die "ERROR: more than one instance for [$instance] ",dump(@i) if $#i > 0;
+if ( $#i > 0 ) {
+	if ( $i[0] =~ m{/$instance$} ) {
+		warn "INFO: using exact match $instance\n";
+	} else {
+		die "ERROR: more than one instance for [$instance] ",dump(@i);
+	}
+}
 
 my $y = YAML::LoadFile( $instance_file );
 
@@ -24,7 +30,7 @@ my $disks = $y->[0]->{Disks};
 
 print "disks: $#$disks\n";
 
-my @disks_glob = grep { ! m{/clone/} } glob "/zamd/*/$instance*/[0-9]";
+my @disks_glob = grep { ! m{/clone/} } glob "/zamd/*/$instance/[0-9]";
 
 if ( $#disks_glob != $#$disks ) {
 	warn "ERROR: not all disks found in backup ",dump( \@disks_glob, $disks );
