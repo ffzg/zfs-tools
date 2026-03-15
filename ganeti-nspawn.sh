@@ -43,7 +43,7 @@ else
 	exit 1
 fi
 
-echo -n "systemd-nspawn --directory /$clone --hostname=\"$hostname\" \$@ " > /dev/shm/$instance.nspawn
+echo -n "systemd-nspawn --bind-ro=/dev/null:/sys/block/sdp/stat --directory /$clone --hostname=\"$hostname\" \$@ " > /dev/shm/$instance.nspawn
 
 join /dev/shm/$instance.br /dev/shm/$instance.eth | tee /dev/shm/$instance.network
 
