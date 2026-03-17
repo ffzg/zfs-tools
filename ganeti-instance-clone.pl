@@ -22,7 +22,7 @@ if ( $#i > 0 ) {
 
 my $y = YAML::LoadFile( $instance_file );
 
-$instance =~ s/\.$// && warn "removed trailing dot from $instance";
+$instance = $y->[0]->{'Instance name'}; # extract full istance name
 print "$instance from $instance_file\n";
 
 my $disks = $y->[0]->{Disks};
