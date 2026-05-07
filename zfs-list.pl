@@ -142,6 +142,17 @@ while(<$proxmox_fh>) {
 }
 close($proxmox_fh);
 
+open(my $proxmox_fh, '<', '/zamd/proxmox/pct.list');
+my $h = <$proxmox_fh>;
+while(<$proxmox_fh>) {
+	chomp;
+	s/^\s+//;
+	my ( $id, undef, $name ) = split(/\s+/, $_, 3 );
+
+	$proxmox->{$id} = $name;
+}
+close($proxmox_fh);
+
 
 $pool =~ s{/}{_}g if $pool =~ m{/};
 
@@ -156,6 +167,9 @@ foreach my $instance (sort keys %{ $stat->{backups} }) {
 	#warn "# instance $instance ",dump(@backup_dates);
 	my $instance_name = $instance;
 	if ( $instance_name =~ /vm-(\d+)-disk-\d+/ ) {
+		$instance_name = $1 . ' ' . $proxmox->{$1};
+	}
+	if ( $instance_name =~ /subvol-(\d+)-disk-\d+/ ) {
 		$instance_name = $1 . ' ' . $proxmox->{$1};
 	}
 	my @line = ( sprintf("%-${longest_instance}s", $instance_name) );
