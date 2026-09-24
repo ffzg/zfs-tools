@@ -111,4 +111,98 @@ if ( comment_line '/etc/resolv.conf' => '^nameserver 10.20.0.200' ) {
 
 append_to '/etc/sudoers' => 'dpavlin ALL=(ALL) NOPASSWD: ALL';
 
+# configure system-wide proxy in /etc/environment
+foreach my $var (
+	'http_proxy="http://193.198.212.255:8888"',
+	'https_proxy="http://193.198.212.255:8888"',
+	'no_proxy="localhost,127.0.0.1,*.ffzg.hr,*.ffzg.unizg.hr"',
+) {
+	append_to '/etc/environment' => $var;
+}
+
+# configure Apache envvars
+if ( -e "$clone/etc/apache2/envvars" ) {
+	append_to '/etc/apache2/envvars' => 'export http_proxy=http://193.198.212.255:8888';
+	append_to '/etc/apache2/envvars' => 'export https_proxy=http://193.198.212.255:8888';
+	append_to '/etc/apache2/envvars' => 'export no_proxy="localhost,127.0.0.1,*.ffzg.hr,*.ffzg.unizg.hr"';
+}
+
+# configure uwsgi vassals
+if ( -e "$clone/etc/uwsgi-emperor/vassals-default.ini" ) {
+	append_to '/etc/uwsgi-emperor/vassals-default.ini' => 'env = http_proxy=http://193.198.212.255:8888';
+	append_to '/etc/uwsgi-emperor/vassals-default.ini' => 'env = https_proxy=http://193.198.212.255:8888';
+	append_to '/etc/uwsgi-emperor/vassals-default.ini' => 'env = no_proxy=localhost,127.0.0.1,*.ffzg.hr,*.ffzg.unizg.hr';
+}
+
+# deploy global WordPress proxy helper via PHP auto_prepend_file
+my $wp_proxy_php = "$clone/etc/php/wp-env-proxy.php";
+if ( ! -d "$clone/etc/php" ) {
+	mkdir "$clone/etc/php", 0755;
+}
+open(my $pfh, '>', $wp_proxy_php);
+print $pfh <<'EOF';
+<?php
+// Global environment-to-WordPress proxy bridge
+if (!defined('WP_PROXY_HOST')) {
+    $proxy = getenv('http_proxy') ?: getenv('HTTP_PROXY')
+          ?: getenv('https_proxy') ?: getenv('HTTPS_PROXY');
+
+    if (!$proxy && file_exists('/etc/environment')) {
+        $env = @parse_ini_file('/etc/environment');
+        if (!empty($env['http_proxy'])) {
+            $proxy = $env['http_proxy'];
+        } elseif (!empty($env['https_proxy'])) {
+            $proxy = $env['https_proxy'];
+        }
+    }
+
+    if ($proxy) {
+        $parts = parse_url($proxy);
+        if (!empty($parts['host'])) {
+            define('WP_PROXY_HOST', $parts['host']);
+            define('WP_PROXY_PORT', !empty($parts['port']) ? (string)$parts['port'] : '8888');
+            if (!empty($parts['user'])) {
+                define('WP_PROXY_USERNAME', $parts['user']);
+            }
+            if (!empty($parts['pass'])) {
+                define('WP_PROXY_PASSWORD', $parts['pass']);
+            }
+            if (!defined('WP_PROXY_BYPASS_HOSTS')) {
+                $no_proxy = getenv('no_proxy') ?: getenv('NO_PROXY');
+                if (!$no_proxy && !empty($env['no_proxy'])) {
+                    $no_proxy = $env['no_proxy'];
+                }
+                define('WP_PROXY_BYPASS_HOSTS', $no_proxy ?: 'localhost, 127.0.0.1, *.ffzg.hr, *.ffzg.unizg.hr');
+            }
+        }
+    }
+}
+EOF
+close($pfh);
+chmod 0644, $wp_proxy_php;
+warn "# deployed $wp_proxy_php\n";
+
+# enable in all PHP versions (PHP 5 on pauk, PHP 7.x on ws1/ws2/ws3)
+my @mod_dirs = glob("$clone/etc/php/*/mods-available $clone/etc/php5/mods-available");
+foreach my $mod_dir ( @mod_dirs ) {
+	my $ini_file = "$mod_dir/wp-proxy.ini";
+	open(my $ifh, '>', $ini_file);
+	print $ifh "; Global WordPress proxy auto-configuration\nauto_prepend_file = /etc/php/wp-env-proxy.php\n";
+	close($ifh);
+	chmod 0644, $ini_file;
+	warn "# configured $ini_file\n";
+
+	# link into all conf.d directories for each SAPI (cli, embed, fpm, apache2)
+	(my $php_base = $mod_dir) =~ s{/mods-available$}{};
+	my @conf_dirs = glob("$php_base/*/conf.d");
+	foreach my $conf_dir ( @conf_dirs ) {
+		my $link = "$conf_dir/10-wp-proxy.ini";
+		if ( ! -e $link && ! -l $link ) {
+			symlink "../../mods-available/wp-proxy.ini" => $link;
+			warn "# linked $link -> ../../mods-available/wp-proxy.ini\n";
+		}
+	}
+}
+
+
 
