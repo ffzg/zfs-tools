@@ -68,8 +68,34 @@ sub comment_line {
 	return join("\n", @found);
 }
 
-# comment out nfs and cifs filesystems in /etc/fstab
-comment_line "/etc/fstab" => '(nfs|cifs)';
+# comment out nfs, cifs and block device filesystems in /etc/fstab
+comment_line "/etc/fstab" => '(nfs|cifs|^/dev/[sv]d)';
+
+# fix inittab for container: disable vt/serial gettys and enable console getty
+if ( -e "$clone/etc/inittab" ) {
+	comment_line "/etc/inittab" => '^[0-9]:[0-9]*:respawn:/sbin/getty';
+	comment_line "/etc/inittab" => '^T[0-9]:[0-9]*:respawn:/sbin/getty';
+	append_to    "/etc/inittab" => 'c1:2345:respawn:/sbin/getty --noclear 38400 console';
+}
+
+# Debian 8 (jessie) systemd v215 cannot boot under host cgroups v2.
+# Switch to sysvinit which boots cleanly in container without cgroups.
+if ( -e "$clone/etc/debian_version" ) {
+	open(my $dfh, '<', "$clone/etc/debian_version");
+	my $deb_ver = <$dfh> || '';
+	close($dfh);
+	if ( $deb_ver =~ /^8\./ ) {
+		if ( -e "$clone/lib/systemd/systemd" && ! -e "$clone/lib/systemd/systemd.disabled" ) {
+			warn "# Debian 8 ($deb_ver): disabling /lib/systemd/systemd to use sysvinit\n";
+			rename "$clone/lib/systemd/systemd" => "$clone/lib/systemd/systemd.disabled";
+		}
+		if ( -e "$clone/lib/sysvinit/init" ) {
+			warn "# Debian 8: pointing /sbin/init to /lib/sysvinit/init\n";
+			unlink "$clone/sbin/init" if -l "$clone/sbin/init" || -e "$clone/sbin/init";
+			symlink "/lib/sysvinit/init" => "$clone/sbin/init";
+		}
+	}
+}
 
 if ( comment_line "/etc/resolv.conf" => '^nameserver 193.198.212.8' ) {
 	append_to    "/etc/resolv.conf" => 'nameserver 193.198.212.255';
@@ -84,4 +110,5 @@ if ( comment_line '/etc/resolv.conf' => '^nameserver 10.20.0.200' ) {
 # TODO: add gw to autorized_keys
 
 append_to '/etc/sudoers' => 'dpavlin ALL=(ALL) NOPASSWD: ALL';
+
 
