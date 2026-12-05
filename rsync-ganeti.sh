@@ -17,8 +17,16 @@ test -d /zamd/log/rsync/$instance || mkdir -p /zamd/log/rsync/$instance
 	do
 		snap_tries=$( expr $snap_tries + 1 )
 		echo "## snap try: $snap_tries $instance disk"
-		ssh root@$cluster.gnt.ffzg.hr /srv/gnt-info/gnt-lv-snap-shell.sh $instance $disk 2>&1 | \
-			tee /dev/shm/snap.$instance.$disk
+		pve_rc=0
+		/srv/zfs-tools/pve-zvol-snap-shell.sh $instance $disk > /dev/shm/snap.$instance.$disk 2>&1 || pve_rc=$?
+		if [ $pve_rc -eq 0 ] ; then
+			cat /dev/shm/snap.$instance.$disk
+		elif [ $pve_rc -eq 2 ] ; then
+			ssh root@$cluster.gnt.ffzg.hr /srv/gnt-info/gnt-lv-snap-shell.sh $instance $disk 2>&1 | \
+				tee /dev/shm/snap.$instance.$disk
+		else
+			cat /dev/shm/snap.$instance.$disk
+		fi
 
 		if grep rsync-from /dev/shm/snap.$instance.$disk ; then
 			snap_ok=1
