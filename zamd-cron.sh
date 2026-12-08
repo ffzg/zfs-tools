@@ -7,7 +7,8 @@ cd /srv/zfs-tools
 # moved to rsync-ganeti.sh
 #/srv/zfs-tools/fix-permission-denied.sh
 
-/srv/zfs-tools/diskrsync.sh
+# Replaced by ZFS-native incremental pve-zvol-zfs-backup.sh (2026-12-08)
+/srv/zfs-tools/pve-zvol-zfs-backup.sh
 
 #./zfs-snap-sync.pl r1u38:zfs zamd/proxmox/r1u38
 ./r1u38-pull-backup.sh

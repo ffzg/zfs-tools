@@ -2,10 +2,8 @@
 
 today=$( date +%Y-%m-%d )
 
-#ssh r1u38 zfs list -o name -t volume | grep -f r1u38.backup | xargs -i echo zfs snap {}@$today | tee /dev/shm/r1u38.sh
-#scp /dev/shm/r1u38.sh r1u38:/tmp/
-#ssh r1u38 sh -x /tmp/r1u38.sh
-
-./zfs-snap-sync.pl r1u38:zfs zamd/proxmox/r1u38
+# Exclude clones and migrated Ganeti VMs (VMIDs 200-999 are backed up via
+# zamd/cluster/*, zamd/oscar/*, zamd/diskrsync/*, and zamd/oscar-zfs/mudrac).
+EXCLUDE='/clone/|/(vm|subvol)-[2-9][0-9]{2}-' ./zfs-snap-sync.pl r1u38:zfs zamd/proxmox/r1u38
 
 # TODO: expire snapshots on r1u38
