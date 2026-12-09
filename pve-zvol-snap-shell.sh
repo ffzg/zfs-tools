@@ -101,9 +101,11 @@ MNT_DIR="/dev/shm/zamd-pve-${VMID}-${DISK}"
 UMOUNT_SH="/dev/shm/zamd-pve-${VMID}-${DISK}-umount.sh"
 
 # Archive current PVE VM config alongside the ZFS backup dataset if parent dir exists
-if [[ -d "/zamd/cluster/${INSTANCE}" ]]; then
-    ssh -n "${SSH_OPTS[@]}" "root@${PVE_NODE}" "qm config '${VMID}'" > "/zamd/cluster/${INSTANCE}/pve-${VMID}.conf" || true
-fi
+for parent in /zamd/cluster /zamd/oscar; do
+    if [[ -d "${parent}/${INSTANCE}" ]]; then
+        ssh -n "${SSH_OPTS[@]}" "root@${PVE_NODE}" "qm config '${VMID}'" > "${parent}/${INSTANCE}/pve-${VMID}.conf" || true
+    fi
+done
 
 echo "# ${INSTANCE} -> PVE VMID ${VMID} on ${PVE_NODE} (${ZVOL_DS})"
 
@@ -139,29 +141,56 @@ udevadm settle 2>/dev/null || sleep 1
 test -b "\$CLONE_DEV"
 
 LOOP_DEV=\$(losetup -f -P --show "\$CLONE_DEV")
+udevadm settle 2>/dev/null || sleep 0.5
 for i in 1 2 3 4 5; do
     [ -b "\${LOOP_DEV}p1" ] && break
     sleep 0.3
 done
 
-if [ -b "\${LOOP_DEV}p1" ]; then
-    MOUNT_DEV="\${LOOP_DEV}p1"
+# Select the largest mountable Linux filesystem partition (handles GPT p1=BIOS-boot/EFI + p2=ext4,
+# separate /boot + root, standard MBR p1=ext4, or raw unpartitioned filesystems).
+MOUNT_DEV=""
+BEST_SIZE=0
+BEST_FSTYPE=""
+CANDIDATES=()
+shopt -s nullglob
+PARTS=("\${LOOP_DEV}"p*)
+shopt -u nullglob
+if [ "\${#PARTS[@]}" -gt 0 ]; then
+    CANDIDATES=("\${PARTS[@]}")
 else
-    MOUNT_DEV="\$LOOP_DEV"
+    CANDIDATES=("\$LOOP_DEV")
 fi
 
-# Verify filesystem is mountable Linux ext/xfs/btrfs (fail cleanly for raw swap/NTFS)
-FSTYPE=\$(blkid -s TYPE -o value "\$MOUNT_DEV" 2>/dev/null || true)
-case "\$FSTYPE" in
-    ext2|ext3|ext4|xfs|btrfs) ;;
-    *)
-        echo "# Unsupported filesystem '\${FSTYPE:-none}' on \$MOUNT_DEV" >&2
-        losetup -d "\$LOOP_DEV" 2>/dev/null || true
-        zfs destroy -f "\$CLONE_DS" 2>/dev/null || true
-        zfs destroy -f "\$SNAP_DS" 2>/dev/null || true
-        exit 1
-        ;;
-esac
+for dev in "\${CANDIDATES[@]}"; do
+    [ -b "\$dev" ] || continue
+    ft=\$(blkid -s TYPE -o value "\$dev" 2>/dev/null || true)
+    case "\$ft" in
+        ext2|ext3|ext4|xfs|btrfs)
+            sz=\$(blockdev --getsize64 "\$dev" 2>/dev/null || echo 0)
+            if [ "\$sz" -ge "\$BEST_SIZE" ]; then
+                BEST_SIZE="\$sz"
+                MOUNT_DEV="\$dev"
+                BEST_FSTYPE="\$ft"
+            fi
+            ;;
+    esac
+done
+
+if [ -z "\$MOUNT_DEV" ]; then
+    echo "# Unsupported filesystem (no ext2/3/4/xfs/btrfs found on \${CANDIDATES[*]})" >&2
+    losetup -d "\$LOOP_DEV" 2>/dev/null || true
+    udevadm settle 2>/dev/null || sleep 1
+    for i in 1 2 3 4 5; do
+        zfs destroy -f "\$CLONE_DS" 2>/dev/null && break
+        sleep 1
+    done
+    for i in 1 2 3 4 5; do
+        zfs destroy -f "\$SNAP_DS" 2>/dev/null && break
+        sleep 1
+    done
+    exit 1
+fi
 
 mkdir -p "\$MNT_DIR"
 mount -o noatime "\$MOUNT_DEV" "\$MNT_DIR"
