@@ -22,8 +22,8 @@ test -d /zamd/log/rsync/$instance || mkdir -p /zamd/log/rsync/$instance
 		if [ $pve_rc -eq 0 ] ; then
 			cat /dev/shm/snap.$instance.$disk
 		elif [ $pve_rc -eq 2 ] ; then
-			ssh root@$cluster.gnt.ffzg.hr /srv/gnt-info/gnt-lv-snap-shell.sh $instance $disk 2>&1 | \
-				tee /dev/shm/snap.$instance.$disk
+			echo "FATAL: $instance not found on Proxmox VE (Ganeti clusters evacuated)" | tee -a /dev/shm/snap.$instance.$disk
+			break
 		else
 			cat /dev/shm/snap.$instance.$disk
 		fi

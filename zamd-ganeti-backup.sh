@@ -2,8 +2,7 @@
 
 cd /srv/zfs-tools
 
-ssh root@cluster.gnt.ffzg.hr /srv/gnt-info/gnt-lv-remove-snap.sh || true
-ssh root@oscar.gnt.ffzg.hr /srv/gnt-info/gnt-lv-remove-snap.sh || true
+# Both cluster.gnt.ffzg.hr and oscar.gnt.ffzg.hr evacuated to Proxmox VE (2026-12-09)
 
 :> /dev/shm/cluster.log
 :> /dev/shm/oscar.log
