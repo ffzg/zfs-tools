@@ -43,6 +43,12 @@ logicalreferenced
 
 my $stat;
 
+# backup root dataset => instance label shown in the report
+my %BACKUP_ROOT = (
+	'zamd/mglavica/mlinz' => 'mlin',
+	'zamd/dpavlin/klin'   => 'klin',
+);
+
 open(my $s_fh, '>', '/dev/shm/zfs.snapshots');
 
 open(my $list, '-|', 'sudo zfs list -H -p -o '.join(',',@props)." -t snapshot -r $pool");
@@ -67,9 +73,13 @@ while(<$list>) {
 		$tags->{disk} = 0;
 	}
 
-	# XXX special case - accumulate all snapshots below
-	if ( $h{name} =~ m{zamd/mglavica/mlinz} ) {
-		( $tags->{instance}, $tags->{disk}, $tags->{date} ) = ( 'mlin', 0, $t[-1] );
+	# Accumulate all snapshots below a backup root into one instance row.
+	# Without this, a backup job with many datasets shows up as one row per
+	# dataset (and docker container IDs become instance names).
+	for my $root ( sort keys %BACKUP_ROOT ) {
+		next unless $h{name} =~ m{^\Q$root\E(?:/|@)};
+		( $tags->{instance}, $tags->{disk}, $tags->{date} ) = ( $BACKUP_ROOT{$root}, 0, $t[-1] );
+		last;
 	}
 
 	# support sanoid snapshots
